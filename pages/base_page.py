@@ -5,13 +5,13 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.common.exceptions import TimeoutException, ElementClickInterceptedException, StaleElementReferenceException, NoSuchElementException
 
 from data import TIMEOUT
-import time
 
 class BasePage:
     def __init__(self, driver, url):
         self.driver = driver
         self.url = url
         self.wait = WebDriverWait(driver, TIMEOUT)
+        driver.get(url)
 
     def open(self):
         self.driver.get(self.url)
@@ -41,6 +41,7 @@ class BasePage:
 
     def wait_for_url_contains(self, url_part):
         self.wait.until(EC.url_contains(url_part))
+        return True
 
     def wait_for_modal_overlay_to_disappear(self, modal_locator, timeout=None):
         wait = WebDriverWait(self.driver, timeout) if timeout is not None else self.wait
@@ -70,14 +71,12 @@ class BasePage:
         raise TimeoutException()
     
     def wait_for_element_text_not_equal(self, locator, forbidden_text, timeout=None):
-        if timeout is None:
-           timeout = self.wait._timeout
+        wait = WebDriverWait(self.driver, timeout) if timeout is not None else self.wait
+        def condition(d):
+            element = EC.visibility_of_element_located(locator)(d)
+            return element and element.text.strip() != forbidden_text
+        return wait.until(condition)
 
-        return self.wait.until(
-            lambda d: (
-                (elem := EC.visibility_of_element_located(locator)(d)).text.strip()
-            ) != forbidden_text and (elem.text.strip() or False),
-        )
 
     def drag_and_drop_via_js(self, source_locator, target_locator):
         """
@@ -90,9 +89,6 @@ class BasePage:
             "arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});",
             source
         )
-
-        import time
-        time.sleep(0.3)
 
         script = (
             "var source = arguments[0];"
@@ -117,4 +113,21 @@ class BasePage:
         )
 
         self.driver.execute_script(script, source, target)
-        return True
+
+    def find_visible_element(self, locator):
+        return self.wait.until(EC.visibility_of_element_located(locator))
+
+    def find_clickable_element(self, locator):
+        return self.wait.until(EC.element_to_be_clickable(locator))
+    
+    def wait_for_element_invisible(self, locator, timeout=None):
+        if timeout is None:
+            timeout = self.wait._timeout
+            wait = WebDriverWait(self.driver, timeout)
+            return wait.until(EC.invisibility_of_element_located(locator))
+        
+    def wait_for(self, condition, timeout=None):
+        wait = WebDriverWait(self.driver, timeout) if timeout else self.wait
+        return wait.until(condition)
+    
+    

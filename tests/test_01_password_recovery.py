@@ -2,9 +2,8 @@ import allure
 import pytest
 from pages.login_page import LoginPage
 from pages.forgot_password_page import ForgotPasswordPage
-from data import LOGIN_PAGE, FORGOT_PASSWORD_PAGE
-from locators import LoginPageLocators, ModalLocators
-from selenium.webdriver.support import expected_conditions as EC
+from locators import ModalLocators
+from data import LOGIN_PAGE, FORGOT_PASSWORD_PAGE, RESET_PASSWORD_PAGE, RECOVERY_EMAIL
 
 
 @allure.feature("Авторизация и восстановление пароля")
@@ -19,11 +18,11 @@ class TestPasswordRecoveryFlows:
         with allure.step("Открываем страницу логина"):
             login_page.open()
 
-        # Оверлей ждём, но в шаг не выносим — это внутренняя подготовка страницы
-        login_page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
+        with allure.step("Ждём исчезновения оверлея"):
+            login_page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
 
         with allure.step("Нажимаем ссылку «Забыли пароль?»"):
-            login_page.safe_click(LoginPageLocators.FORGOT_PASSWORD_LINK)
+            login_page.click_forgot_password_link()
 
         assert forgot_password_page.is_on_page(), "Не перешли на страницу восстановления пароля"
 
@@ -36,24 +35,19 @@ class TestPasswordRecoveryFlows:
         with allure.step("Открываем страницу логина и переходим к восстановлению пароля"):
             login_page.open()
             login_page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
-            login_page.safe_click(LoginPageLocators.FORGOT_PASSWORD_LINK)
-            login_page.wait_for_url_contains("/forgot-password")
+            login_page.click_forgot_password_link()
+            login_page.wait_for_url_contains(FORGOT_PASSWORD_PAGE)
 
-        test_email = "test+recovery@example.com"
-
-        with allure.step(f"Вводим email для восстановления: {test_email}"):
-            forgot_password_page.enter_email(test_email)
-
-        current_url_before = driver.current_url
+        with allure.step(f"Вводим email для восстановления: {RECOVERY_EMAIL}"):
+            forgot_password_page.enter_email(RECOVERY_EMAIL)
 
         with allure.step("Нажимаем кнопку «Восстановить»"):
             forgot_password_page.click_recover_button()
 
-        wait = login_page.wait
         with allure.step("Ожидаем перехода на страницу сброса пароля"):
-            wait.until(lambda d: d.current_url != current_url_before)
+            forgot_password_page.wait_for_url_contains(RESET_PASSWORD_PAGE)
 
-        assert "/reset-password" in driver.current_url, f"Редирект не произошёл. Текущий URL: {driver.current_url}"
+        assert forgot_password_page.is_on_reset_password_page(), f"Редирект не произошёл. Текущий URL: {forgot_password_page.get_current_url()}"
 
 
 @allure.feature("Страница логина")
@@ -67,17 +61,9 @@ class TestLoginPageInteractions:
         with allure.step("Открываем страницу логина"):
             login_page.open()
 
-        # Опять же: ждём оверлей, но не делаем из этого отдельный шаг
-        login_page.wait.until(EC.invisibility_of_element_located(ModalLocators.OVERLAY))
-
-        password_input = login_page.find_element(LoginPageLocators.PASSWORD_INPUT)
-        eye_icon = login_page.find_element(LoginPageLocators.PASSWORD_ICON)
+        login_page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
 
         with allure.step("Кликаем по иконке «глаз», чтобы показать пароль"):
-            eye_icon.click()
+            login_page.toggle_password_visibility()
 
-        wait = login_page.wait
-        with allure.step("Проверяем, что пароль стал видимым (type=text)"):
-            wait.until(lambda d: d.find_element(*LoginPageLocators.PASSWORD_INPUT).get_attribute("type") == "text")
-
-        assert password_input.get_attribute("type") == "text", "Не удалось переключить видимость пароля"
+        assert login_page.is_password_input_type_text(), "Не удалось переключить видимость пароля"

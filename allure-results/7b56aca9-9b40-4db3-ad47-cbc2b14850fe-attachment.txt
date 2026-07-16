@@ -1,1 +1,0 @@
-[DEBUG] LoginPage: Успешный редирект после логина. Новый URL: https://qa-stellarburgers.education-services.ru/

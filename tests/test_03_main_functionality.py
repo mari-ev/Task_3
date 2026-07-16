@@ -1,7 +1,5 @@
 import allure
 import pytest
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
 from locators import MainPageLocators, ModalLocators
 from data import FEED_PAGE, MAIN_PAGE
 from pages.base_page import BasePage
@@ -15,35 +13,36 @@ class TestNavigationFlows:
 
     @allure.story("Переход в Ленту заказов")
     def test_navigate_to_order_feed(self, driver):
-        page = BasePage(driver, MAIN_PAGE)
+        page = MainPage(driver)
 
         with allure.step("Открываем главную страницу и ждём исчезновения оверлея"):
             page.open()
-            page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
+            page.wait_for_main_modal_to_disappear()
 
         with allure.step("Переходим в Ленту заказов"):
-            page.safe_click(MainPageLocators.ORDER_FEED_LINK)
-            page.wait_for_url_contains(FEED_PAGE)
+            feed_page = page.go_to_feed()
 
-        assert FEED_PAGE in page.get_current_url(), (
-            f"Ошибка: ожидался URL с '{FEED_PAGE}', но получен: '{page.get_current_url()}'"
-        )
+        assert FEED_PAGE in feed_page.get_current_url(), (
+        f"Ошибка: ожидался URL с '{FEED_PAGE}', но получен: '{feed_page.get_current_url()}'"
+    )
 
     @allure.story("Переход из Ленты в Конструктор бургеров")
     def test_navigate_from_feed_to_constructor(self, driver):
-        page = BasePage(driver, FEED_PAGE)
+        main_page = MainPage(driver)
 
-        with allure.step("Открываем Ленту заказов и ждём исчезновения оверлея"):
-            page.open()
-            page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
+        with allure.step("Открываем главную страницу и ждём исчезновения оверлея"):
+            main_page.open()
+            main_page.wait_for_main_modal_to_disappear()
+
+        feed_page = main_page.go_to_feed()
 
         with allure.step("Переходим в Конструктор бургеров"):
-            page.safe_click(MainPageLocators.CONSTRUCTOR_LINK)
+            returned_to_main = feed_page.go_to_constructor()
 
-        header_element = page.wait.until(
-            EC.visibility_of_element_located(MainPageLocators.CONSTRUCTOR_PAGE_HEADER)
-        )
-        assert header_element.is_displayed(), "Заголовок 'Соберите бургер' не отображается"
+        header_element = returned_to_main.find_visible_element(MainPageLocators.CONSTRUCTOR_PAGE_HEADER)
+        
+        assert header_element.text == "Соберите бургер", f"Ожидался заголовок 'Соберите бургер', но был: '{header_element.text}'"
+
 
 
 @allure.feature("Модальные окна")
@@ -52,45 +51,40 @@ class TestModalWindows:
 
     @allure.story("Открытие модального окна ингредиента")
     def test_click_ingredient_opens_modal(self, driver):
-        page = BasePage(driver, MAIN_PAGE)
+        page = MainPage(driver)
 
         with allure.step("Открываем главную и ждём исчезновения оверлея"):
             page.open()
-            page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
+            page.wait_for_main_modal_to_disappear()
 
-        with allure.step("Кликаем на ингредиент — должно открыться модальное окно"):
-            page.safe_click(MainPageLocators.FIRST_INGREDIENT_LINK)
+        with allure.step("Открываем модальное окно ингредиента"):
+            page.open_first_ingredient_modal()
 
-        modal_element = page.wait.until(
-            EC.visibility_of_element_located(MainPageLocators.MODAL_OVERLAY_INGREDIENT)
-        )
-        assert modal_element.is_displayed(), "Модальное окно не отобразилось"
+        assert page.is_element_visible(MainPageLocators.MODAL_OVERLAY_INGREDIENT), "Модальное окно не открылось"
 
     @allure.story("Закрытие модального окна по крестику")
     def test_close_modal_by_cross(self, driver):
-        page = BasePage(driver, MAIN_PAGE)
+        page = MainPage(driver)
 
-        with allure.step("Открываем главную, ждём оверлей и открываем модалку ингредиента"):
+        with allure.step("Открываем главную, ждём оверлей и открываем модалку"):
             page.open()
-            page.wait_for_modal_overlay_to_disappear(ModalLocators.OVERLAY)
-            page.safe_click(MainPageLocators.FIRST_INGREDIENT_LINK)
-            page.wait.until(EC.visibility_of_element_located(MainPageLocators.MODAL_OVERLAY_INGREDIENT))
+            page.wait_for_main_modal_to_disappear()
+            page.open_first_ingredient_modal()
 
         with allure.step("Закрываем модальное окно по крестику"):
-            page.safe_click(MainPageLocators.MODAL_CLOSE_BUTTON)
-            page.wait.until(EC.invisibility_of_element_located(MainPageLocators.MODAL_OVERLAY_INGREDIENT))
+            page.close_modal_by_cross()
 
-        assert not page.is_element_visible(MainPageLocators.MODAL_OVERLAY_INGREDIENT), \
-            "Модальное окно всё ещё видно!"
+        assert not page.is_element_visible(MainPageLocators.MODAL_OVERLAY_INGREDIENT), "Модальное окно всё ещё видно!"
 
 
-@pytest.mark.parametrize("driver", ["chrome", "firefox"], indirect=True)
+
 @allure.feature("Оформление заказа и работа с ингредиентами")
 class TestOrderCreation:
     """Тесты создания заказа и добавления ингредиентов"""
 
-    @allure.story("Добавление ингредиента через drag-and-drop")
-    def test_add_ingredient_via_drag_and_drop(self, driver):
+    @allure.story("Drag-and-drop работает в Chrome")
+    def test_add_ingredient_via_drag_and_drop_chrome(self, chrome_driver):
+        driver = chrome_driver
         page = MainPage(driver)
 
         with allure.step("Открываем главную страницу"):
@@ -98,15 +92,8 @@ class TestOrderCreation:
 
         initial_count = page.get_ingredient_counter()
 
-        with allure.step("Добавляем ингредиент в корзину через drag-and-drop"):
-            page.drag_and_drop_fast(
-                MainPageLocators.INGREDIENT_DRAG_SOURCE,
-                MainPageLocators.BASKET_LIST_CONTAINER
-            )
-
-            # Известная нестабильность в Firefox
-            if driver.capabilities.get("browserName") == "firefox":
-                pytest.xfail("Known instability of drag-and-drop in Firefox")
+        with allure.step("Добавляем ингредиент через drag-and-drop"):
+            page.add_ingredient_via_drag_and_drop()
 
         final_count = wait_until_value_increases(
             driver=driver,
@@ -117,7 +104,33 @@ class TestOrderCreation:
         )
 
         assert final_count > initial_count, (
-            f"Драг не сработал. Было: {initial_count}, стало: {final_count}"
+            f"Драг не сработал в Chrome. Было: {initial_count}, стало: {final_count}"
+        )
+
+    @allure.story("Drag-and-drop нестабилен в Firefox (xfail)")
+    @pytest.mark.xfail(reason="Known instability of drag-and-drop in Firefox")
+    def test_add_ingredient_via_drag_and_drop_firefox(self, firefox_driver):
+        driver = firefox_driver
+        page = MainPage(driver)
+
+        with allure.step("Открываем главную страницу"):
+            page.open()
+
+        initial_count = page.get_ingredient_counter()
+
+        with allure.step("Добавляем ингредиент через drag-and-drop"):
+            page.add_ingredient_via_drag_and_drop()
+
+        final_count = wait_until_value_increases(
+            driver=driver,
+            value_func=page.get_ingredient_counter,
+            initial_value=initial_count,
+            timeout=15,
+            message="Счётчик ингредиентов не увеличился после драга"
+        )
+
+        assert final_count > initial_count, (
+            f"Драг не сработал в Firefox. Было: {initial_count}, стало: {final_count}"
         )
 
     @allure.story("Авторизованный пользователь может оформить заказ")
@@ -128,9 +141,8 @@ class TestOrderCreation:
         page = MainPage(driver)
 
         with allure.step("Нажимаем кнопку оформления заказа"):
-            page.click_element(MainPageLocators.ORDER_BUTTON)
+            confirm_text_element = page.place_order_and_get_confirmation()
 
-        confirm_text_element = page.find_element(MainPageLocators.ORDER_CONFIRM_TEXT)
         assert confirm_text_element.text.strip() == "Ваш заказ начали готовить", (
             f"Ожидался текст подтверждения, но получили: '{confirm_text_element.text}'"
         )

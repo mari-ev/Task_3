@@ -22,7 +22,26 @@ def driver(request):
 
     driver.maximize_window()
 
-    driver.implicitly_wait(10)
+    yield driver
+    driver.quit()
+
+@pytest.fixture(scope="function")
+def chrome_driver():
+    service = ChromeService(ChromeDriverManager().install())
+    options = Options()
+    driver = webdriver.Chrome(service=service, options=options)
+
+    driver.maximize_window()
+    yield driver
+    driver.quit()
+
+
+@pytest.fixture(scope="function")
+def firefox_driver():
+    service = FirefoxService(GeckoDriverManager().install())
+    driver = webdriver.Firefox(service=service)
+
+    driver.maximize_window()
     yield driver
     driver.quit()
 
